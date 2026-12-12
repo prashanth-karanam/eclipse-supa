@@ -54,7 +54,7 @@ export const Navbar: React.FC<NavbarProps> = ({
           className="inline-flex items-center gap-2.5 font-heading text-xl font-bold tracking-tight text-zinc-950 dark:text-white whitespace-nowrap shrink-0 cursor-pointer hover:opacity-80 transition-opacity"
         >
           <img
-            src="/icon-192.png"
+            src={`${import.meta.env.BASE_URL}icon-192.png`}
             alt=""
             className="w-7 h-7 rounded-lg object-cover shrink-0 shadow-xs"
           />
