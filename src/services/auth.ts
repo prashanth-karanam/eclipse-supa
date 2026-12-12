@@ -14,8 +14,17 @@ function accountFrom(session: { user: { id: string; email?: string | null } } | 
 
 export async function getCurrentAccount(): Promise<AccountUser | null> {
   if (!supabase) return null;
-  const { data } = await supabase.auth.getSession();
-  return accountFrom(data.session as any);
+  const { data: sessionData } = await supabase.auth.getSession();
+  const saved = accountFrom(sessionData.session as any);
+  if (!saved) return null;
+  // A saved session can point to an account that no longer exists (deleted by
+  // an admin, or revoked). Ask the server once, and drop it when it is dead.
+  const { data, error } = await supabase.auth.getUser();
+  if (error || !data?.user) {
+    await supabase.auth.signOut().catch(() => {});
+    return null;
+  }
+  return accountFrom({ user: data.user } as any);
 }
 
 /** Calls back with the account, or null after sign out. */
