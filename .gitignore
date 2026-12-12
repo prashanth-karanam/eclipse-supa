@@ -10,3 +10,5 @@ coverage/
 .uiuser.json
 .*check*.mjs
 .resettest.json
+.friendtest.mjs
+.friendusers.json

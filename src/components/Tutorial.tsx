@@ -35,9 +35,9 @@ const STEPS: Step[] = [
     body: 'Without a login your list stays in this browser only. Log in and your library follows you to every device.',
   },
   {
-    selector: '[data-tour="sync"]',
-    title: 'Share one list with friends',
-    body: 'Make a sync code and give it to a friend. You both see the same library and a leaderboard. Logging in is enough for your own devices.',
+    selector: '[data-tour="friends"]',
+    title: 'Add a friend with a user ID',
+    body: 'Log in, open Friends, and copy your ID. Send it to a friend. They paste it in their Friends window and press Add. One side is enough, and you both see hours and finished titles.',
   },
 ];
 

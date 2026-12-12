@@ -49,6 +49,25 @@ const WATCHLIST_KEY = 'eclipse_watchlist_v3';
 const STREAK_KEY = 'eclipse_streak_v3';
 const THEME_KEY = 'eclipse_theme';
 
+/** Keep the newer copy of each title when two lists meet. */
+export function mergeWatchlists(local: WatchlistItem[], remote: WatchlistItem[]): WatchlistItem[] {
+  const map = new Map<string, WatchlistItem>();
+  for (const item of [...local, ...remote]) {
+    if (!item?.mediaId || !item.media) continue;
+    const prev = map.get(item.mediaId);
+    if (!prev) {
+      map.set(item.mediaId, item);
+      continue;
+    }
+    const prevTime = Date.parse(prev.lastWatched || '') || 0;
+    const nextTime = Date.parse(item.lastWatched || '') || 0;
+    if (nextTime >= prevTime) map.set(item.mediaId, item);
+  }
+  return [...map.values()].sort(
+    (a, b) => (Date.parse(b.lastWatched || '') || 0) - (Date.parse(a.lastWatched || '') || 0)
+  );
+}
+
 /** 12 -> "12h", 0.4 -> "0.4h". */
 export function formatHours(hours: number): string {
   const value = Math.round((Number(hours) || 0) * 10) / 10;

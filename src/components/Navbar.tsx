@@ -13,8 +13,8 @@ interface NavbarProps {
   onToggleTheme: () => void;
   indiaLanguage: string;
   onSelectIndiaLanguage: (code: string) => void;
-  onOpenSync: () => void;
-  syncOn: boolean;
+  onOpenFriends: () => void;
+  hasFriends: boolean;
   onOpenAuth: () => void;
   accountEmail: string;
   onOpenHelp: () => void;
@@ -41,8 +41,8 @@ export const Navbar: React.FC<NavbarProps> = ({
   onToggleTheme,
   indiaLanguage,
   onSelectIndiaLanguage,
-  onOpenSync,
-  syncOn,
+  onOpenFriends,
+  hasFriends,
   onOpenAuth,
   accountEmail,
   onOpenHelp,
@@ -120,18 +120,18 @@ export const Navbar: React.FC<NavbarProps> = ({
           </button>
 
           <button
-            onClick={onOpenSync}
-            data-tour="sync"
-            aria-label="Sync library with people"
-            title={syncOn ? 'Sync is on' : 'Sync library with other people'}
+            onClick={onOpenFriends}
+            data-tour="friends"
+            aria-label="Friends"
+            title={hasFriends ? 'Your friends' : 'Add friends with a user ID'}
             className={`relative inline-flex items-center justify-center w-9 h-9 rounded-lg border bg-white dark:bg-zinc-900 transition-colors cursor-pointer ${
-              syncOn
+              hasFriends
                 ? 'border-emerald-500/60 text-emerald-600 dark:text-emerald-400'
                 : 'border-zinc-200 dark:border-zinc-800 text-zinc-600 dark:text-zinc-300 hover:text-zinc-950 dark:hover:text-white hover:border-zinc-300 dark:hover:border-zinc-700'
             }`}
           >
             <Users className="w-4 h-4" />
-            {syncOn && (
+            {hasFriends && (
               <span className="absolute -top-0.5 -right-0.5 w-2 h-2 rounded-full bg-emerald-500" />
             )}
           </button>

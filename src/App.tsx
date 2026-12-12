@@ -10,21 +10,8 @@ import {
   calculateUserStats,
   getKnownTotal,
   normaliseWatchItem,
-} from './services/storage';
-import {
-  getSyncCode,
-  setSyncCode as saveSyncCode,
   mergeWatchlists,
-  pullSync,
-  pushSync,
-  fetchLeaderboard,
-  pullSyncStamp,
-  getMemberId,
-  getMemberName,
-  setMemberName as saveMemberName,
-  LeaderboardEntry,
-  SyncMemberInput,
-} from './services/sync';
+} from './services/storage';
 import {
   AccountUser,
   getCurrentAccount,
@@ -33,7 +20,15 @@ import {
   signOutAccount,
 } from './services/auth';
 import { pullCloudLibrary, pushCloudLibrary, pullCloudStamp } from './services/cloud';
-import { SyncPanel } from './components/SyncPanel';
+import {
+  Profile,
+  ensureProfile,
+  pushProfileStats,
+  searchProfiles,
+  addFriend,
+  removeFriend,
+  listFriends,
+} from './services/friends';
 import { AuthModal } from './components/AuthModal';
 import { ResetPasswordModal } from './components/ResetPasswordModal';
 import { Tutorial } from './components/Tutorial';
@@ -44,6 +39,7 @@ import { PlayerModal } from './components/PlayerModal';
 import { MediaDetailModal } from './components/MediaDetailModal';
 import { CommandPalette } from './components/CommandPalette';
 import { WatchlistDrawer } from './components/WatchlistDrawer';
+import { FriendsPanel } from './components/FriendsPanel';
 import { ToastContainer, ToastMessage } from './components/Toast';
 
 const TOUR_KEY = 'eclipse_tour_v1';
@@ -95,58 +91,23 @@ export default function App() {
   const [account, setAccount] = useState<AccountUser | null>(null);
   const [accountKnown, setAccountKnown] = useState<boolean>(false);
   const [isAuthOpen, setIsAuthOpen] = useState<boolean>(false);
-  const [isResetOpen, setIsResetOpen] = useState<boolean>(false);
   const [cloudState, setCloudState] = useState<string>('');
   const lastPushRef = React.useRef<string>('');
   const lastCloudStampRef = React.useRef<string | null>(null);
   const cloudFlashRef = React.useRef<number | null>(null);
 
+  // Friends (public user ID, one-sided add)
+  const [profile, setProfile] = useState<Profile | null>(null);
+  const [friends, setFriends] = useState<Profile[]>([]);
+  const [isFriendsOpen, setIsFriendsOpen] = useState<boolean>(false);
+  const [friendsBusy, setFriendsBusy] = useState<boolean>(false);
+  const [friendsMessage, setFriendsMessage] = useState<string>('');
+  const [friendsError, setFriendsError] = useState<string>('');
+  const statsPushRef = React.useRef<string>('');
+
   // Guided tour, shown once, openable from the help button
   const [isTourOpen, setIsTourOpen] = useState<boolean>(false);
-
-  // Library sync with other people (one shared code)
-  const [syncCode, setSyncCodeState] = useState<string>(() => getSyncCode());
-  const [isSyncOpen, setIsSyncOpen] = useState<boolean>(false);
-  const [syncBusy, setSyncBusy] = useState<boolean>(false);
-  const [syncMessage, setSyncMessage] = useState<string>('');
-  const [memberId] = useState<string>(() => getMemberId());
-  const [memberName, setMemberNameState] = useState<string>(() => getMemberName());
-  const [leaderboard, setLeaderboard] = useState<LeaderboardEntry[]>([]);
-  const [leaderboardBusy, setLeaderboardBusy] = useState<boolean>(false);
-  const syncHoldRef = React.useRef<boolean>(false);
-  const syncTimerRef = React.useRef<number | null>(null);
-  const lastSyncStampRef = React.useRef<string | null>(null);
-  const latestStateRef = React.useRef({
-    watchlist,
-    theme,
-    syncCode,
-    memberName,
-    member: {
-      id: memberId,
-      name: memberName,
-      hours: stats.totalHoursWatched,
-      episodes: stats.episodesWatched,
-      chapters: stats.chaptersRead,
-      completed: stats.completedCount,
-    },
-  });
-
-  useEffect(() => {
-    latestStateRef.current = {
-      watchlist,
-      theme,
-      syncCode,
-      memberName,
-      member: {
-        id: memberId,
-        name: memberName,
-        hours: stats.totalHoursWatched,
-        episodes: stats.episodesWatched,
-        chapters: stats.chaptersRead,
-        completed: stats.completedCount,
-      },
-    };
-  }, [watchlist, theme, syncCode, memberName, memberId, stats]);
+  const [isResetOpen, setIsResetOpen] = useState<boolean>(false);
 
   // Global Cmd+K / Ctrl+K search shortcut
   useEffect(() => {
@@ -218,161 +179,18 @@ export default function App() {
     setToasts((prev) => prev.filter((t) => t.id !== id));
   }, []);
 
-  // My own numbers for the leaderboard
-  const buildMember = useCallback(
-    (): SyncMemberInput => ({
-      id: memberId,
-      name: memberName,
-      hours: stats.totalHoursWatched,
-      episodes: stats.episodesWatched,
-      chapters: stats.chaptersRead,
-      completed: stats.completedCount,
-    }),
-    [memberId, memberName, stats]
-  );
-
-  const loadLeaderboard = useCallback(async () => {
-    if (!syncCode) {
-      setLeaderboard([]);
-      return;
-    }
-    setLeaderboardBusy(true);
-    try {
-      setLeaderboard(await fetchLeaderboard(syncCode));
-    } catch {
-      // Keep the last list on a network error.
-    } finally {
-      setLeaderboardBusy(false);
-    }
-  }, [syncCode]);
-
-  // Refresh the leaderboard when the panel opens
-  useEffect(() => {
-    if (isSyncOpen) loadLeaderboard();
-  }, [isSyncOpen, loadLeaderboard]);
-
   // Keep multiple open windows/tabs on the same device instantly aligned
   useEffect(() => {
     const onStorage = (e: StorageEvent) => {
       if (e.key === 'eclipse_watchlist_v3') {
-        syncHoldRef.current = true;
         setWatchlist(getStoredWatchlist().map(normaliseWatchItem));
-        setTimeout(() => {
-          syncHoldRef.current = false;
-        }, 300);
       } else if (e.key === 'eclipse_theme' && (e.newValue === 'light' || e.newValue === 'dark')) {
         setTheme(e.newValue);
-      } else if (e.key === 'eclipse_sync_code_v1') {
-        setSyncCodeState(getSyncCode());
-      } else if (e.key === 'eclipse_member_name_v1') {
-        setMemberNameState(getMemberName());
       }
     };
     window.addEventListener('storage', onStorage);
     return () => window.removeEventListener('storage', onStorage);
   }, []);
-
-  // Flush pending progress on app close, sleep, or laptop shutdown
-  useEffect(() => {
-    const flushOnExit = () => {
-      const snap = latestStateRef.current;
-      if (snap.syncCode) {
-        pushSync(snap.syncCode, snap.watchlist, snap.member, true).catch(() => {});
-      }
-    };
-    window.addEventListener('pagehide', flushOnExit);
-    window.addEventListener('beforeunload', flushOnExit);
-    return () => {
-      window.removeEventListener('pagehide', flushOnExit);
-      window.removeEventListener('beforeunload', flushOnExit);
-    };
-  }, []);
-
-  // Pull the shared library when a code is set, on wake/focus/online, and periodically
-  const pullAndMerge = useCallback(
-    async (showBusy: boolean) => {
-      if (!syncCode) return;
-      if (showBusy) setSyncBusy(true);
-      try {
-        // Cheap check first: skip the big read when nothing changed.
-        const stamp = await pullSyncStamp(syncCode);
-        if (stamp && stamp === lastSyncStampRef.current) {
-          if (showBusy) setSyncBusy(false);
-          loadLeaderboard();
-          return;
-        }
-        syncHoldRef.current = true;
-        const remote = await pullSync(syncCode);
-        lastSyncStampRef.current = stamp;
-        const currentLocal = latestStateRef.current.watchlist;
-        const merged = mergeWatchlists(currentLocal, remote);
-        const changedLocally = JSON.stringify(merged) !== JSON.stringify(currentLocal);
-        const needsPush =
-          merged.length > 0 && JSON.stringify(merged) !== JSON.stringify(remote);
-
-        if (changedLocally) {
-          setStoredWatchlist(merged);
-          setWatchlist(merged);
-        }
-        if (needsPush) {
-          await pushSync(syncCode, merged, latestStateRef.current.member);
-        }
-        setSyncMessage(`Synced · ${merged.length} title(s)`);
-        loadLeaderboard();
-      } catch {
-        setSyncMessage('Could not reach the sync server.');
-      } finally {
-        if (showBusy) setSyncBusy(false);
-        setTimeout(() => {
-          syncHoldRef.current = false;
-        }, 400);
-      }
-    },
-    [syncCode, loadLeaderboard]
-  );
-
-  useEffect(() => {
-    if (!syncCode) return;
-    pullAndMerge(true);
-
-    const onWakeOrFocus = () => {
-      if (document.visibilityState === 'visible') {
-        pullAndMerge(false);
-      }
-    };
-    const interval = window.setInterval(() => {
-      if (document.visibilityState === 'visible') {
-        pullAndMerge(false);
-      }
-    }, 15000);
-
-    window.addEventListener('focus', onWakeOrFocus);
-    window.addEventListener('online', onWakeOrFocus);
-    document.addEventListener('visibilitychange', onWakeOrFocus);
-    return () => {
-      window.clearInterval(interval);
-      window.removeEventListener('focus', onWakeOrFocus);
-      window.removeEventListener('online', onWakeOrFocus);
-      document.removeEventListener('visibilitychange', onWakeOrFocus);
-    };
-  }, [syncCode, pullAndMerge]);
-
-  // Send local changes up after a short pause
-  useEffect(() => {
-    if (!syncCode || syncHoldRef.current) return;
-    if (syncTimerRef.current) window.clearTimeout(syncTimerRef.current);
-    syncTimerRef.current = window.setTimeout(() => {
-      pushSync(syncCode, watchlist, buildMember())
-        .then(() => {
-          setSyncMessage(`Synced at ${new Date().toLocaleTimeString()}`);
-          loadLeaderboard();
-        })
-        .catch(() => setSyncMessage('Could not reach the sync server.'));
-    }, 1500);
-    return () => {
-      if (syncTimerRef.current) window.clearTimeout(syncTimerRef.current);
-    };
-  }, [watchlist, syncCode, buildMember, loadLeaderboard]);
 
   // One short status line, then it goes away. No repeated messages.
   const flashCloud = useCallback((message: string) => {
@@ -389,7 +207,6 @@ export default function App() {
         const stamp = await pullCloudStamp(user.id);
         if (!force && stamp && stamp === lastCloudStampRef.current) return;
         if (!stamp) {
-          // Nothing saved yet: keep this device's library and save it up.
           lastCloudStampRef.current = null;
           return;
         }
@@ -466,12 +283,51 @@ export default function App() {
     };
   }, [account, mergeCloud]);
 
-  const handleLogout = useCallback(async () => {
-    await signOutAccount();
-    lastPushRef.current = '';
-    lastCloudStampRef.current = null;
-    flashCloud('Logged out. This device keeps your library.');
-  }, [flashCloud]);
+  // Make the public user ID once, then load the friend list.
+  useEffect(() => {
+    if (!account) {
+      setProfile(null);
+      setFriends([]);
+      return;
+    }
+    let active = true;
+    (async () => {
+      try {
+        const name = account.email.split('@')[0] || 'Reader';
+        const made = await ensureProfile(account.id, name);
+        if (!active) return;
+        setProfile(made);
+        setFriends(await listFriends(account.id));
+      } catch (err: any) {
+        if (active) setFriendsError(String(err?.message || 'Could not load your user ID.'));
+      }
+    })();
+    return () => {
+      active = false;
+    };
+  }, [account]);
+
+  // Send my numbers to my profile, only when they change.
+  useEffect(() => {
+    if (!account || !profile) return;
+    const payload = {
+      name: profile.name,
+      hours: stats.totalHoursWatched,
+      episodes: stats.episodesWatched,
+      chapters: stats.chaptersRead,
+      completed: stats.completedCount,
+    };
+    const json = JSON.stringify(payload);
+    if (json === statsPushRef.current) return;
+    const timer = window.setTimeout(() => {
+      pushProfileStats(account.id, payload)
+        .then(() => {
+          statsPushRef.current = json;
+        })
+        .catch(() => {});
+    }, 2000);
+    return () => window.clearTimeout(timer);
+  }, [account, profile, stats]);
 
   // Open the new-password screen when the email link comes back to the site
   useEffect(() => {
@@ -499,44 +355,98 @@ export default function App() {
     } catch {}
   }, []);
 
-  const handleSaveSyncCode = useCallback(
-    (code: string) => {
-      saveSyncCode(code);
-      setSyncCodeState(code);
-      setSyncMessage(code ? 'Sync is on. Changes go up automatically.' : '');
+  const handleLogout = useCallback(async () => {
+    await signOutAccount();
+    lastPushRef.current = '';
+    lastCloudStampRef.current = null;
+    statsPushRef.current = '';
+    flashCloud('Logged out. This device keeps your library.');
+  }, [flashCloud]);
+
+  const handleAddFriend = useCallback(
+    async (query: string) => {
+      if (!account) {
+        setFriendsError('Log in first.');
+        return;
+      }
+      setFriendsBusy(true);
+      setFriendsError('');
+      setFriendsMessage('');
+      try {
+        const found = await searchProfiles(query);
+        if (found.length === 0) {
+          setFriendsError('No person with that ID. Check the letters and try again.');
+          return;
+        }
+        const typed = query.trim().toUpperCase();
+        const target =
+          found.find((p) => p.handle.toUpperCase() === typed) ||
+          found.find((p) => p.handle.toUpperCase().replace('-', '') === typed.replace('-', '')) ||
+          found[0];
+        if (target.userId === account.id) {
+          setFriendsError('That is your own user ID.');
+          return;
+        }
+        await addFriend(account.id, target.userId);
+        setFriends(await listFriends(account.id));
+        setFriendsMessage(`${target.name} added.`);
+      } catch (err: any) {
+        setFriendsError(String(err?.message || 'Could not add that person.'));
+      } finally {
+        setFriendsBusy(false);
+      }
     },
-    []
+    [account]
   );
 
-  const handleSyncNow = useCallback(async () => {
-    if (!syncCode) return;
-    setSyncBusy(true);
+  const handleRemoveFriend = useCallback(
+    async (userId: string) => {
+      if (!account) return;
+      setFriendsBusy(true);
+      setFriendsError('');
+      try {
+        await removeFriend(account.id, userId);
+        setFriends(await listFriends(account.id));
+        setFriendsMessage('Friend removed.');
+      } catch (err: any) {
+        setFriendsError(String(err?.message || 'Could not remove that person.'));
+      } finally {
+        setFriendsBusy(false);
+      }
+    },
+    [account]
+  );
+
+  const handleSaveProfileName = useCallback(
+    async (name: string) => {
+      if (!account || !profile) return;
+      const clean = name.trim().slice(0, 24) || profile.name;
+      if (clean === profile.name) return;
+      setProfile({ ...profile, name: clean });
+      statsPushRef.current = '';
+      await pushProfileStats(account.id, {
+        name: clean,
+        hours: stats.totalHoursWatched,
+        episodes: stats.episodesWatched,
+        chapters: stats.chaptersRead,
+        completed: stats.completedCount,
+      }).catch(() => {});
+    },
+    [account, profile, stats]
+  );
+
+  const refreshFriends = useCallback(async () => {
+    if (!account) return;
+    setFriendsBusy(true);
+    setFriendsError('');
     try {
-      const remote = await pushSync(syncCode, watchlist, buildMember());
-      setWatchlist((local) => {
-        const merged = mergeWatchlists(local, remote);
-        setStoredWatchlist(merged);
-        return merged;
-      });
-      setSyncMessage(`Synced at ${new Date().toLocaleTimeString()}`);
-      loadLeaderboard();
-    } catch {
-      setSyncMessage('Could not reach the sync server.');
+      setFriends(await listFriends(account.id));
+    } catch (err: any) {
+      setFriendsError(String(err?.message || 'Could not load your friends.'));
     } finally {
-      setSyncBusy(false);
+      setFriendsBusy(false);
     }
-  }, [syncCode, watchlist, buildMember, loadLeaderboard]);
-
-  const handleSaveMemberName = useCallback((name: string) => {
-    saveMemberName(name);
-    setMemberNameState(name || 'Guest');
-  }, []);
-
-  const handleStopSync = useCallback(() => {
-    saveSyncCode('');
-    setSyncCodeState('');
-    setSyncMessage('Sync is off. Your library stays on this device.');
-  }, []);
+  }, [account]);
 
   const handleSaveWatchlist = useCallback(
     (item: WatchlistItem) => {
@@ -696,8 +606,8 @@ export default function App() {
         onToggleTheme={() => setTheme((t) => (t === 'dark' ? 'light' : 'dark'))}
         indiaLanguage={indiaLanguage}
         onSelectIndiaLanguage={setIndiaLanguage}
-        onOpenSync={() => setIsSyncOpen(true)}
-        syncOn={Boolean(syncCode)}
+        onOpenFriends={() => setIsFriendsOpen(true)}
+        hasFriends={friends.length > 0}
         onOpenAuth={() => setIsAuthOpen(true)}
         accountEmail={account?.email || ''}
         onOpenHelp={() => setIsTourOpen(true)}
@@ -773,6 +683,12 @@ export default function App() {
               How to use
             </button>
             <button
+              onClick={() => setIsFriendsOpen(true)}
+              className="hover:text-zinc-950 dark:hover:text-white transition-colors cursor-pointer"
+            >
+              Friends
+            </button>
+            <button
               onClick={() => setIsSearchOpen(true)}
               className="hover:text-zinc-950 dark:hover:text-white transition-colors cursor-pointer"
             >
@@ -840,20 +756,18 @@ export default function App() {
         onRemoveItem={handleRemoveFromWatchlist}
       />
 
-      <SyncPanel
-        isOpen={isSyncOpen}
-        onClose={() => setIsSyncOpen(false)}
-        code={syncCode}
-        name={memberName}
-        busy={syncBusy}
-        message={syncMessage}
-        entries={leaderboard}
-        myId={memberId}
-        onSaveCode={handleSaveSyncCode}
-        onSaveName={handleSaveMemberName}
-        onSyncNow={handleSyncNow}
-        onStop={handleStopSync}
-        onRefreshLeaderboard={loadLeaderboard}
+      <FriendsPanel
+        isOpen={isFriendsOpen}
+        onClose={() => setIsFriendsOpen(false)}
+        profile={profile}
+        friends={friends}
+        busy={friendsBusy}
+        message={friendsMessage}
+        error={friendsError}
+        onAdd={handleAddFriend}
+        onRemove={handleRemoveFriend}
+        onRefresh={refreshFriends}
+        onSaveName={handleSaveProfileName}
       />
 
       <AuthModal
