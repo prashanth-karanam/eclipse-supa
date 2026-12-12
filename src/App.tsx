@@ -44,6 +44,19 @@ import { ToastContainer, ToastMessage } from './components/Toast';
 
 const TOUR_KEY = 'eclipse_tour_v1';
 
+/** Short, plain words instead of a database error. */
+function friendlyError(err: any): string {
+  const text = String(err?.message || err || '');
+  if (/foreign key|violates|row-level|permission|jwt|refresh token|not authenticated/i.test(text)) {
+    return 'Please log in again, then try once more.';
+  }
+  if (/duplicate|already exists/i.test(text)) return 'That person is already in your list.';
+  if (/network|fetch|failed to fetch|timeout/i.test(text)) {
+    return 'No connection. Check your network and try again.';
+  }
+  return text || 'Something went wrong. Please try again.';
+}
+
 export default function App() {
   // Theme state (clean Light / Dark)
   const [theme, setTheme] = useState<'light' | 'dark'>(() => getStoredTheme());
@@ -299,7 +312,7 @@ export default function App() {
         setProfile(made);
         setFriends(await listFriends(account.id));
       } catch (err: any) {
-        if (active) setFriendsError(String(err?.message || 'Could not load your user ID.'));
+        if (active) setFriendsError(friendlyError(err));
       }
     })();
     return () => {
@@ -391,7 +404,7 @@ export default function App() {
         setFriends(await listFriends(account.id));
         setFriendsMessage(`${target.name} added.`);
       } catch (err: any) {
-        setFriendsError(String(err?.message || 'Could not add that person.'));
+        setFriendsError(friendlyError(err));
       } finally {
         setFriendsBusy(false);
       }
@@ -409,7 +422,7 @@ export default function App() {
         setFriends(await listFriends(account.id));
         setFriendsMessage('Friend removed.');
       } catch (err: any) {
-        setFriendsError(String(err?.message || 'Could not remove that person.'));
+        setFriendsError(friendlyError(err));
       } finally {
         setFriendsBusy(false);
       }
@@ -442,7 +455,7 @@ export default function App() {
     try {
       setFriends(await listFriends(account.id));
     } catch (err: any) {
-      setFriendsError(String(err?.message || 'Could not load your friends.'));
+      setFriendsError(friendlyError(err));
     } finally {
       setFriendsBusy(false);
     }

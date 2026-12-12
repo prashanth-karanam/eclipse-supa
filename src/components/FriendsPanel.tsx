@@ -189,9 +189,8 @@ export const FriendsPanel: React.FC<FriendsPanelProps> = ({
                           <div className="text-xs font-semibold text-zinc-950 dark:text-white truncate">
                             {friend.name}
                           </div>
-                          <div className="text-[10px] text-zinc-500 dark:text-zinc-400 font-mono">
-                            {friend.handle} · {friend.episodes} ep · {friend.chapters} ch ·{' '}
-                            {friend.completed} done
+                          <div className="text-[10px] text-zinc-500 dark:text-zinc-400 font-mono truncate">
+                            {friend.handle} · {friend.episodes} ep · {friend.completed} done
                           </div>
                         </div>
                         <span className="font-mono text-xs font-bold text-zinc-950 dark:text-white shrink-0">
