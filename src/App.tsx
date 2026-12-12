@@ -24,10 +24,16 @@ import {
   LeaderboardEntry,
   SyncMemberInput,
 } from './services/sync';
-import { AccountUser, getCurrentAccount, watchAccount } from './services/auth';
+import {
+  AccountUser,
+  getCurrentAccount,
+  watchAccount,
+  watchPasswordRecovery,
+} from './services/auth';
 import { pullCloudLibrary, pushCloudLibrary } from './services/cloud';
 import { SyncPanel } from './components/SyncPanel';
 import { AuthModal } from './components/AuthModal';
+import { ResetPasswordModal } from './components/ResetPasswordModal';
 import { Tutorial } from './components/Tutorial';
 import { Navbar } from './components/Navbar';
 import { HeroZone } from './components/HeroZone';
@@ -87,6 +93,7 @@ export default function App() {
   const [account, setAccount] = useState<AccountUser | null>(null);
   const [accountKnown, setAccountKnown] = useState<boolean>(false);
   const [isAuthOpen, setIsAuthOpen] = useState<boolean>(false);
+  const [isResetOpen, setIsResetOpen] = useState<boolean>(false);
   const [cloudState, setCloudState] = useState<string>('');
 
   // Guided tour, shown once, openable from the help button
@@ -402,6 +409,13 @@ export default function App() {
     return () => window.clearTimeout(timer);
   }, [watchlist, account]);
 
+  // Open the new-password screen when the email link comes back to the site
+  useEffect(() => {
+    if (window.location.hash.includes('type=recovery')) setIsResetOpen(true);
+    const stop = watchPasswordRecovery(() => setIsResetOpen(true));
+    return stop;
+  }, []);
+
   // Show the guided tour on the first visit
   useEffect(() => {
     let seen = true;
@@ -409,6 +423,7 @@ export default function App() {
       seen = localStorage.getItem(TOUR_KEY) === 'done';
     } catch {}
     if (seen) return;
+    if (window.location.hash.includes('type=recovery')) return;
     const timer = window.setTimeout(() => setIsTourOpen(true), 1200);
     return () => window.clearTimeout(timer);
   }, []);
@@ -781,6 +796,8 @@ export default function App() {
         isOpen={isAuthOpen}
         onClose={() => setIsAuthOpen(false)}
       />
+
+      <ResetPasswordModal isOpen={isResetOpen} onClose={() => setIsResetOpen(false)} />
 
       <Tutorial isOpen={isTourOpen} onClose={closeTour} />
 

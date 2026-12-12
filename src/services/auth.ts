@@ -46,6 +46,21 @@ export async function signOutAccount(): Promise<void> {
   await supabase.auth.signOut();
 }
 
+export async function updatePassword(password: string): Promise<void> {
+  if (!supabase) throw new Error(NOT_SET_UP);
+  const { error } = await supabase.auth.updateUser({ password });
+  if (error) throw new Error(error.message);
+}
+
+/** Fires when the person opens a password reset link. */
+export function watchPasswordRecovery(callback: () => void): () => void {
+  if (!supabase) return () => {};
+  const { data } = supabase.auth.onAuthStateChange((event) => {
+    if (event === 'PASSWORD_RECOVERY') callback();
+  });
+  return () => data.subscription.unsubscribe();
+}
+
 export async function sendPasswordReset(email: string): Promise<void> {
   if (!supabase) throw new Error(NOT_SET_UP);
   const { error } = await supabase.auth.resetPasswordForEmail(email.trim(), {
