@@ -27,6 +27,18 @@ export async function pushCloudLibrary(
   if (error) throw new Error(error.message);
 }
 
+/** Only the timestamp, to skip big reads when nothing changed. */
+export async function pullCloudStamp(userId: string): Promise<string | null> {
+  if (!supabase) return null;
+  const { data, error } = await supabase
+    .from('user_libraries')
+    .select('updated_at')
+    .eq('user_id', userId)
+    .maybeSingle();
+  if (error || !data?.updated_at) return null;
+  return String(data.updated_at);
+}
+
 export async function clearCloudLibrary(userId: string): Promise<void> {
   if (!supabase) return;
   await supabase.from('user_libraries').update({ items: [] }).eq('user_id', userId);

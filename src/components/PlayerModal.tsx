@@ -341,21 +341,11 @@ export const PlayerModal: React.FC<PlayerModalProps> = ({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [currentMedia?.id, reading, season, episode]);
 
-  // Ask the server which sources answer right now, so dead hosts never show.
+  // A browser cannot test the other sites' frames, so every source is listed
+  // and the person picks one. No "checking" state that never ends.
   useEffect(() => {
-    if (!currentMedia || reading || (!currentMedia.tmdbId && !currentMedia.malId)) {
-      setSourceHealth({});
-      return;
-    }
-    let cancelled = false;
-    setSourceHealth(null);
-    fetchSourceHealth(currentMedia, season, episode).then((map) => {
-      if (!cancelled) setSourceHealth(map);
-    });
-    return () => {
-      cancelled = true;
-    };
-  }, [currentMedia, reading, season, episode]);
+    setSourceHealth({});
+  }, [currentMedia?.id, reading, season, episode]);
 
   const visibleServers = useMemo(() => {
     if (!sourceHealth) return availableServers;
@@ -883,19 +873,6 @@ export const PlayerModal: React.FC<PlayerModalProps> = ({
                   <span className="hidden xl:inline text-[11px] text-zinc-500 dark:text-zinc-400">
                     Subtitles: use the CC button inside the player.
                   </span>
-                )}
-                {sourceHealth !== null &&
-                  Object.keys(sourceHealth).length > 0 &&
-                  Object.values(sourceHealth).every((ok) => ok === false) && (
-                    <span
-                      title="Your ISP or DNS may be blocking video embed domains. Enable Secure DNS (1.1.1.1 / 8.8.8.8) in your browser or use Cloudflare WARP."
-                      className="text-[11px] text-amber-600 dark:text-amber-400"
-                    >
-                      Sources blocked on this network — enable browser Secure DNS (1.1.1.1) or WARP
-                    </span>
-                  )}
-                {sourceHealth === null && (
-                  <span className="text-[11px] text-zinc-500 dark:text-zinc-400">Checking sources...</span>
                 )}
                 {sandboxedPage && (
                   <span className="text-[11px] text-amber-600 dark:text-amber-400">

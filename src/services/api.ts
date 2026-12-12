@@ -265,10 +265,11 @@ function normalizeMangaDexItem(manga: any, kind: 'manhwa' | 'manga' = 'manhwa'):
   const description = descObj.en || Object.values(descObj)[0] || '';
 
   const coverRel = (manga.relationships || []).find((r: any) => r.type === 'cover_art');
-  // MangaDex covers live at <fileName>.512.jpg; fileName already has its
-  // own extension, so the double extension here is correct.
+  // MangaDex covers live at <fileName>.256.jpg; fileName already has its
+  // own extension, so the double extension here is correct. 256 px is enough
+  // for a card and about a third of the data of 512 px.
   const fileName = coverRel?.attributes?.fileName;
-  const rawCover = fileName ? `https://uploads.mangadex.org/covers/${manga.id}/${fileName}.512.jpg` : '';
+  const rawCover = fileName ? `https://uploads.mangadex.org/covers/${manga.id}/${fileName}.256.jpg` : '';
 
   const tags = (attrs.tags || [])
     .filter((t: any) => t.attributes?.group === 'genre' || t.attributes?.group === 'theme')

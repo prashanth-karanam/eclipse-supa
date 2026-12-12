@@ -6,3 +6,7 @@ coverage/
 *.log
 .env*
 !.env.example
+.mkuser.mjs
+.uiuser.json
+.*check*.mjs
+.resettest.json

@@ -114,6 +114,18 @@ export async function pullSync(code: string): Promise<WatchlistItem[]> {
   return Array.isArray(data?.items) ? (data.items as WatchlistItem[]) : [];
 }
 
+/** Only the timestamp, to skip big reads when nothing changed. */
+export async function pullSyncStamp(code: string): Promise<string | null> {
+  if (!supabase) return null;
+  const { data, error } = await supabase
+    .from('libraries')
+    .select('updated_at')
+    .eq('code', code)
+    .maybeSingle();
+  if (error || !data?.updated_at) return null;
+  return String(data.updated_at);
+}
+
 export async function pushSync(
   code: string,
   items: WatchlistItem[],

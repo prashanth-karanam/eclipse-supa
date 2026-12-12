@@ -18,6 +18,7 @@ import {
   pullSync,
   pushSync,
   fetchLeaderboard,
+  pullSyncStamp,
   getMemberId,
   getMemberName,
   setMemberName as saveMemberName,
@@ -29,8 +30,9 @@ import {
   getCurrentAccount,
   watchAccount,
   watchPasswordRecovery,
+  signOutAccount,
 } from './services/auth';
-import { pullCloudLibrary, pushCloudLibrary } from './services/cloud';
+import { pullCloudLibrary, pushCloudLibrary, pullCloudStamp } from './services/cloud';
 import { SyncPanel } from './components/SyncPanel';
 import { AuthModal } from './components/AuthModal';
 import { ResetPasswordModal } from './components/ResetPasswordModal';
@@ -95,6 +97,9 @@ export default function App() {
   const [isAuthOpen, setIsAuthOpen] = useState<boolean>(false);
   const [isResetOpen, setIsResetOpen] = useState<boolean>(false);
   const [cloudState, setCloudState] = useState<string>('');
+  const lastPushRef = React.useRef<string>('');
+  const lastCloudStampRef = React.useRef<string | null>(null);
+  const cloudFlashRef = React.useRef<number | null>(null);
 
   // Guided tour, shown once, openable from the help button
   const [isTourOpen, setIsTourOpen] = useState<boolean>(false);
@@ -110,6 +115,7 @@ export default function App() {
   const [leaderboardBusy, setLeaderboardBusy] = useState<boolean>(false);
   const syncHoldRef = React.useRef<boolean>(false);
   const syncTimerRef = React.useRef<number | null>(null);
+  const lastSyncStampRef = React.useRef<string | null>(null);
   const latestStateRef = React.useRef({
     watchlist,
     theme,
@@ -287,9 +293,17 @@ export default function App() {
     async (showBusy: boolean) => {
       if (!syncCode) return;
       if (showBusy) setSyncBusy(true);
-      syncHoldRef.current = true;
       try {
+        // Cheap check first: skip the big read when nothing changed.
+        const stamp = await pullSyncStamp(syncCode);
+        if (stamp && stamp === lastSyncStampRef.current) {
+          if (showBusy) setSyncBusy(false);
+          loadLeaderboard();
+          return;
+        }
+        syncHoldRef.current = true;
         const remote = await pullSync(syncCode);
+        lastSyncStampRef.current = stamp;
         const currentLocal = latestStateRef.current.watchlist;
         const merged = mergeWatchlists(currentLocal, remote);
         const changedLocally = JSON.stringify(merged) !== JSON.stringify(currentLocal);
@@ -360,23 +374,43 @@ export default function App() {
     };
   }, [watchlist, syncCode, buildMember, loadLeaderboard]);
 
-  // Log in / log out, then merge this device's library with the saved one
-  const mergeCloud = useCallback(async (user: AccountUser) => {
-    try {
-      const cloud = await pullCloudLibrary(user.id);
-      setWatchlist((local) => {
-        const merged = mergeWatchlists(local, cloud);
-        setStoredWatchlist(merged);
-        if (JSON.stringify(merged) !== JSON.stringify(cloud)) {
-          pushCloudLibrary(user.id, merged).catch(() => {});
-        }
-        return merged;
-      });
-      setCloudState(cloud.length > 0 ? 'Library loaded from your account.' : '');
-    } catch (err: any) {
-      setCloudState(String(err?.message || 'Could not load your saved library.'));
-    }
+  // One short status line, then it goes away. No repeated messages.
+  const flashCloud = useCallback((message: string) => {
+    setCloudState(message);
+    if (cloudFlashRef.current) window.clearTimeout(cloudFlashRef.current);
+    cloudFlashRef.current = window.setTimeout(() => setCloudState(''), 4000);
   }, []);
+
+  // Log in / log out, then merge this device's library with the saved one.
+  // A cheap timestamp read happens first, so the big row loads only when it changed.
+  const mergeCloud = useCallback(
+    async (user: AccountUser, force = false) => {
+      try {
+        const stamp = await pullCloudStamp(user.id);
+        if (!force && stamp && stamp === lastCloudStampRef.current) return;
+        if (!stamp) {
+          // Nothing saved yet: keep this device's library and save it up.
+          lastCloudStampRef.current = null;
+          return;
+        }
+        const cloud = await pullCloudLibrary(user.id);
+        lastCloudStampRef.current = stamp;
+        setWatchlist((local) => {
+          const merged = mergeWatchlists(local, cloud);
+          if (JSON.stringify(merged) === JSON.stringify(local)) return local;
+          setStoredWatchlist(merged);
+          lastPushRef.current = JSON.stringify(merged);
+          if (JSON.stringify(merged) !== JSON.stringify(cloud)) {
+            pushCloudLibrary(user.id, merged).catch(() => {});
+          }
+          return merged;
+        });
+      } catch (err: any) {
+        flashCloud(String(err?.message || 'Could not load your saved library.'));
+      }
+    },
+    [flashCloud]
+  );
 
   useEffect(() => {
     let active = true;
@@ -384,12 +418,14 @@ export default function App() {
       if (!active) return;
       setAccount(user);
       setAccountKnown(true);
-      if (user) mergeCloud(user);
+      if (user) mergeCloud(user, true);
     });
     const stop = watchAccount((user) => {
       setAccount(user);
       setAccountKnown(true);
-      if (user) mergeCloud(user);
+      lastPushRef.current = '';
+      lastCloudStampRef.current = null;
+      if (user) mergeCloud(user, true);
       else setCloudState('');
     });
     return () => {
@@ -398,16 +434,44 @@ export default function App() {
     };
   }, [mergeCloud]);
 
-  // Save the library to the account after each change
+  // Save only when the list really changed, once per pause.
   useEffect(() => {
     if (!account) return;
+    const json = JSON.stringify(watchlist);
+    if (json === lastPushRef.current) return;
     const timer = window.setTimeout(() => {
       pushCloudLibrary(account.id, watchlist)
-        .then(() => setCloudState('Saved to your account.'))
-        .catch(() => setCloudState('Could not save to your account. Check your connection.'));
-    }, 1200);
+        .then(() => {
+          lastPushRef.current = json;
+          flashCloud('Saved');
+        })
+        .catch(() => flashCloud('Could not save. Check your connection.'));
+    }, 1500);
     return () => window.clearTimeout(timer);
-  }, [watchlist, account]);
+  }, [watchlist, account, flashCloud]);
+
+  // Pick up changes from another device. Cheap check on focus and every minute.
+  useEffect(() => {
+    if (!account) return;
+    const check = () => {
+      if (document.visibilityState === 'visible') mergeCloud(account);
+    };
+    window.addEventListener('focus', check);
+    document.addEventListener('visibilitychange', check);
+    const timer = window.setInterval(check, 60000);
+    return () => {
+      window.removeEventListener('focus', check);
+      document.removeEventListener('visibilitychange', check);
+      window.clearInterval(timer);
+    };
+  }, [account, mergeCloud]);
+
+  const handleLogout = useCallback(async () => {
+    await signOutAccount();
+    lastPushRef.current = '';
+    lastCloudStampRef.current = null;
+    flashCloud('Logged out. This device keeps your library.');
+  }, [flashCloud]);
 
   // Open the new-password screen when the email link comes back to the site
   useEffect(() => {
@@ -795,6 +859,8 @@ export default function App() {
       <AuthModal
         isOpen={isAuthOpen}
         onClose={() => setIsAuthOpen(false)}
+        accountEmail={account?.email || ''}
+        onLogout={handleLogout}
       />
 
       <ResetPasswordModal isOpen={isResetOpen} onClose={() => setIsResetOpen(false)} />
