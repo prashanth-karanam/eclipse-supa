@@ -16,8 +16,8 @@ import {
   AccountUser,
   getCurrentAccount,
   watchAccount,
-  watchPasswordRecovery,
   signOutAccount,
+  emailToUsername,
 } from './services/auth';
 import { pullCloudLibrary, pushCloudLibrary, pullCloudStamp } from './services/cloud';
 import {
@@ -30,7 +30,6 @@ import {
   listFriends,
 } from './services/friends';
 import { AuthModal } from './components/AuthModal';
-import { ResetPasswordModal } from './components/ResetPasswordModal';
 import { Tutorial } from './components/Tutorial';
 import { Navbar } from './components/Navbar';
 import { HeroZone } from './components/HeroZone';
@@ -120,7 +119,6 @@ export default function App() {
 
   // Guided tour, shown once, openable from the help button
   const [isTourOpen, setIsTourOpen] = useState<boolean>(false);
-  const [isResetOpen, setIsResetOpen] = useState<boolean>(false);
 
   // Global Cmd+K / Ctrl+K search shortcut
   useEffect(() => {
@@ -306,7 +304,7 @@ export default function App() {
     let active = true;
     (async () => {
       try {
-        const name = account.email.split('@')[0] || 'Reader';
+        const name = emailToUsername(account.email) || 'Reader';
         const made = await ensureProfile(account.id, name);
         if (!active) return;
         setProfile(made);
@@ -342,13 +340,6 @@ export default function App() {
     return () => window.clearTimeout(timer);
   }, [account, profile, stats]);
 
-  // Open the new-password screen when the email link comes back to the site
-  useEffect(() => {
-    if (window.location.hash.includes('type=recovery')) setIsResetOpen(true);
-    const stop = watchPasswordRecovery(() => setIsResetOpen(true));
-    return stop;
-  }, []);
-
   // Show the guided tour on the first visit
   useEffect(() => {
     let seen = true;
@@ -356,7 +347,6 @@ export default function App() {
       seen = localStorage.getItem(TOUR_KEY) === 'done';
     } catch {}
     if (seen) return;
-    if (window.location.hash.includes('type=recovery')) return;
     const timer = window.setTimeout(() => setIsTourOpen(true), 1200);
     return () => window.clearTimeout(timer);
   }, []);
@@ -686,7 +676,7 @@ export default function App() {
         <div className="max-w-[1400px] mx-auto flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-zinc-500 dark:text-zinc-400">
           <div className="flex items-center gap-2 font-medium text-zinc-700 dark:text-zinc-300">
             Eclipse Stream
-            {account && <span className="font-normal opacity-70">· {account.email}</span>}
+            {account && <span className="font-normal opacity-70">· {emailToUsername(account.email)}</span>}
           </div>
           <div className="flex items-center gap-6">
             <button
@@ -786,11 +776,9 @@ export default function App() {
       <AuthModal
         isOpen={isAuthOpen}
         onClose={() => setIsAuthOpen(false)}
-        accountEmail={account?.email || ''}
+        accountName={account ? emailToUsername(account.email) : ''}
         onLogout={handleLogout}
       />
-
-      <ResetPasswordModal isOpen={isResetOpen} onClose={() => setIsResetOpen(false)} />
 
       <Tutorial isOpen={isTourOpen} onClose={closeTour} />
 

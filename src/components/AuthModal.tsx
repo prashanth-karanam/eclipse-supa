@@ -1,27 +1,27 @@
 import React, { useState } from 'react';
-import { X, Mail, Lock, Loader2, LogIn, UserPlus, LogOut, Cloud } from 'lucide-react';
+import { X, User, Lock, Loader2, LogIn, UserPlus, LogOut, Cloud } from 'lucide-react';
 import {
-  signInWithEmail,
-  signUpWithEmail,
-  sendPasswordReset,
+  signInWithName,
+  signUpWithName,
+  USERNAME_PATTERN,
 } from '../services/auth';
 
 interface AuthModalProps {
   isOpen: boolean;
   onClose: () => void;
-  accountEmail?: string;
+  accountName?: string;
   onLogout: () => void;
 }
 
-/** Email + password login. The library is saved to the account. */
+/** Username + password login. The library is saved to the account. */
 export const AuthModal: React.FC<AuthModalProps> = ({
   isOpen,
   onClose,
-  accountEmail = '',
+  accountName = '',
   onLogout,
 }) => {
   const [mode, setMode] = useState<'signin' | 'signup'>('signin');
-  const [email, setEmail] = useState('');
+  const [name, setName] = useState('');
   const [password, setPassword] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -40,8 +40,9 @@ export const AuthModal: React.FC<AuthModalProps> = ({
     e.preventDefault();
     setError('');
     setNotice('');
-    if (!email.includes('@')) {
-      setError('Enter your email address.');
+    const clean = name.trim().toLowerCase();
+    if (!USERNAME_PATTERN.test(clean)) {
+      setError('Name: 3-20 letters, numbers, _ or -. Start with a letter.');
       return;
     }
     if (password.length < 6) {
@@ -51,43 +52,31 @@ export const AuthModal: React.FC<AuthModalProps> = ({
     setBusy(true);
     try {
       if (mode === 'signup') {
-        const res = await signUpWithEmail(email, password);
+        const res = await signUpWithName(clean, password);
         if (res.needsEmail) {
-          setNotice(
-            'Account created. Open the link in your email, then come back and log in.'
-          );
+          setNotice('Account created. You can now log in.');
         } else {
           close();
         }
       } else {
-        await signInWithEmail(email, password);
+        await signInWithName(clean, password);
         close();
       }
     } catch (err: any) {
-      setError(String(err?.message || err).replace('Invalid login credentials', 'Wrong email or password.'));
+      const msg = String(err?.message || err);
+      setError(
+        /invalid login/i.test(msg)
+          ? 'Wrong name or password.'
+          : /already registered|already exists/i.test(msg)
+          ? 'That name is taken. Try another.'
+          : msg
+      );
     } finally {
       setBusy(false);
     }
   };
 
-  const reset = async () => {
-    if (!email.includes('@')) {
-      setError('Type your email first.');
-      return;
-    }
-    setBusy(true);
-    setError('');
-    try {
-      await sendPasswordReset(email);
-      setNotice('Sent. Open the link in your email to set a new password.');
-    } catch (err: any) {
-      setError(String(err?.message || err));
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  if (accountEmail) {
+  if (accountName) {
     return (
       <div
         onClick={close}
@@ -114,7 +103,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
             <div className="rounded-xl border border-zinc-200 dark:border-zinc-800 p-3 space-y-1">
               <div className="text-[11px] text-zinc-500 dark:text-zinc-400">Logged in as</div>
               <div className="text-sm font-semibold text-zinc-950 dark:text-white break-all">
-                {accountEmail}
+                {accountName}
               </div>
             </div>
 
@@ -172,15 +161,15 @@ export const AuthModal: React.FC<AuthModalProps> = ({
           </p>
 
           <label className="block space-y-1.5">
-            <span className="text-xs font-medium text-zinc-700 dark:text-zinc-300">Email</span>
+            <span className="text-xs font-medium text-zinc-700 dark:text-zinc-300">Username</span>
             <div className="relative">
-              <Mail className="w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-1/2 text-zinc-400" />
+              <User className="w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-1/2 text-zinc-400" />
               <input
-                type="email"
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                placeholder="you@example.com"
-                autoComplete="email"
+                type="text"
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+                placeholder="yourname"
+                autoComplete="username"
                 className="w-full h-10 pl-9 pr-3 rounded-lg border border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-900 text-sm text-zinc-900 dark:text-zinc-100 placeholder-zinc-400 focus:outline-none focus:border-zinc-400 dark:focus:border-zinc-600"
               />
             </div>
@@ -231,15 +220,6 @@ export const AuthModal: React.FC<AuthModalProps> = ({
             >
               {mode === 'signin' ? 'New here? Create an account' : 'I already have an account'}
             </button>
-            {mode === 'signin' && (
-              <button
-                type="button"
-                onClick={reset}
-                className="hover:underline cursor-pointer"
-              >
-                Forgot password?
-              </button>
-            )}
           </div>
         </form>
       </div>
