@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { X, Copy, Check, RefreshCw, Users, Trophy, Wifi } from 'lucide-react';
+import { formatHours } from '../services/storage';
 import {
   isValidSyncCode,
   makeSyncCode,
@@ -259,7 +260,7 @@ export const SyncPanel: React.FC<SyncPanelProps> = ({
                         </div>
                       </div>
                       <span className="font-mono text-xs font-bold text-zinc-950 dark:text-white shrink-0">
-                        {entry.hours}h
+                        {formatHours(entry.hours)}
                       </span>
                     </li>
                   ))}

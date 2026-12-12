@@ -1,6 +1,6 @@
 import React from 'react';
 import { MediaCategory } from '../types/media';
-import { Search, Bookmark, Sun, Moon, Users, Download } from 'lucide-react';
+import { Search, Bookmark, Sun, Moon, Users, UserRound, HelpCircle } from 'lucide-react';
 import { INDIA_LANGUAGES } from '../data/languages';
 
 interface NavbarProps {
@@ -15,8 +15,9 @@ interface NavbarProps {
   onSelectIndiaLanguage: (code: string) => void;
   onOpenSync: () => void;
   syncOn: boolean;
-  onOpenUpdate: () => void;
-  updateAvailable: boolean;
+  onOpenAuth: () => void;
+  accountEmail: string;
+  onOpenHelp: () => void;
 }
 
 const NAV_ITEMS: { id: MediaCategory; label: string }[] = [
@@ -42,8 +43,9 @@ export const Navbar: React.FC<NavbarProps> = ({
   onSelectIndiaLanguage,
   onOpenSync,
   syncOn,
-  onOpenUpdate,
-  updateAvailable,
+  onOpenAuth,
+  accountEmail,
+  onOpenHelp,
 }) => {
   return (
     <header className="sticky top-0 z-40 w-full bg-white/90 dark:bg-zinc-950/90 backdrop-blur-md border-b border-zinc-200 dark:border-zinc-800/90 transition-colors">
@@ -64,6 +66,7 @@ export const Navbar: React.FC<NavbarProps> = ({
         {/* Zone 2: Clean Single-Line Text Navigation */}
         <nav
           aria-label="Primary categories"
+          data-tour="categories"
           className="flex items-center gap-5 sm:gap-7 overflow-x-auto no-scrollbar h-full min-w-0 flex-1 justify-start sm:justify-center"
         >
           {NAV_ITEMS.map((item) => {
@@ -118,6 +121,7 @@ export const Navbar: React.FC<NavbarProps> = ({
 
           <button
             onClick={onOpenSync}
+            data-tour="sync"
             aria-label="Sync library with people"
             title={syncOn ? 'Sync is on' : 'Sync library with other people'}
             className={`relative inline-flex items-center justify-center w-9 h-9 rounded-lg border bg-white dark:bg-zinc-900 transition-colors cursor-pointer ${
@@ -133,20 +137,31 @@ export const Navbar: React.FC<NavbarProps> = ({
           </button>
 
           <button
-            onClick={onOpenUpdate}
-            aria-label="App updates"
-            title={updateAvailable ? 'Update available — click to install' : 'Check for updates'}
-            className={`relative inline-flex items-center justify-center h-9 rounded-lg border transition-colors cursor-pointer ${
-              updateAvailable
-                ? 'px-2.5 gap-1.5 border-emerald-500/60 bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 text-xs font-semibold'
+            onClick={onOpenAuth}
+            data-tour="account"
+            aria-label={accountEmail ? `Account ${accountEmail}` : 'Log in'}
+            title={accountEmail ? accountEmail : 'Log in to save your library'}
+            className={`inline-flex items-center justify-center h-9 rounded-lg border transition-colors cursor-pointer ${
+              accountEmail
+                ? 'px-2.5 gap-1.5 border-emerald-500/60 bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 text-xs font-semibold'
                 : 'w-9 border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 text-zinc-600 dark:text-zinc-300 hover:text-zinc-950 dark:hover:text-white hover:border-zinc-300 dark:hover:border-zinc-700'
             }`}
           >
-            <Download className="w-4 h-4" />
-            {updateAvailable && <span className="hidden sm:inline">Update</span>}
-            {updateAvailable && (
-              <span className="absolute -top-0.5 -right-0.5 w-2 h-2 rounded-full bg-emerald-500" />
+            <UserRound className="w-4 h-4" />
+            {accountEmail && (
+              <span className="hidden sm:inline max-w-[120px] truncate">
+                {accountEmail.split('@')[0]}
+              </span>
             )}
+          </button>
+
+          <button
+            onClick={onOpenHelp}
+            aria-label="How to use this app"
+            title="How to use this app"
+            className="inline-flex items-center justify-center w-9 h-9 rounded-lg border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 text-zinc-600 dark:text-zinc-300 hover:text-zinc-950 dark:hover:text-white hover:border-zinc-300 dark:hover:border-zinc-700 transition-colors cursor-pointer"
+          >
+            <HelpCircle className="w-4 h-4" />
           </button>
 
           <button
@@ -159,6 +174,7 @@ export const Navbar: React.FC<NavbarProps> = ({
 
           <button
             onClick={onOpenLibrary}
+            data-tour="library"
             className="inline-flex items-center gap-2 h-9 px-3.5 rounded-lg bg-zinc-950 dark:bg-white text-white dark:text-zinc-950 hover:bg-zinc-800 dark:hover:bg-zinc-200 text-xs font-semibold whitespace-nowrap shrink-0 transition-colors cursor-pointer"
           >
             <Bookmark className="w-3.5 h-3.5" />

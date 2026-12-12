@@ -24,7 +24,6 @@ import {
   Square,
   ExternalLink,
   ImageOff,
-  Download,
 } from 'lucide-react';
 import { CheckToggle } from './CheckToggle';
 
@@ -35,6 +34,8 @@ interface PlayerModalProps {
   initialChapterId?: string;
   onClose: () => void;
   onUpdateProgress?: (mediaId: string, progress: number, season?: number) => void;
+  /** Called when the last episode or chapter is marked watched. */
+  onFinishMedia?: (mediaId: string) => void;
 }
 
 /**
@@ -65,6 +66,7 @@ export const PlayerModal: React.FC<PlayerModalProps> = ({
   initialChapterId,
   onClose,
   onUpdateProgress,
+  onFinishMedia,
 }) => {
   const [enrichedMedia, setEnrichedMedia] = useState<MediaItem | null>(media);
   const [loadingMedia, setLoadingMedia] = useState(false);
@@ -96,7 +98,6 @@ export const PlayerModal: React.FC<PlayerModalProps> = ({
   const [loadingPages, setLoadingPages] = useState<boolean>(false);
   const [readerWidth, setReaderWidth] = useState<'compact' | 'standard' | 'wide'>('standard');
   const [readerMode, setReaderMode] = useState<'strip' | 'single'>('strip');
-  const [downloadNote, setDownloadNote] = useState<string>('');
   const [currentPageIdx, setCurrentPageIdx] = useState<number>(0);
 
   const getFullscreenEl = (): Element | null =>
@@ -453,19 +454,21 @@ export const PlayerModal: React.FC<PlayerModalProps> = ({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [reading, chapters, activeChapter, episode, episodeCount, season]);
 
-  // Saving a video needs the desktop app (it remuxes the stream on your PC).
-  const startVideoDownload = async () => {
-    setDownloadNote('Saving a video needs the desktop app. Use "Open Tab" here instead.');
-    setTimeout(() => setDownloadNote(''), 6000);
-  };
-
   const markWatched = () => {
-    // The checkbox stays on for this chapter or episode; the next one resets it.
+    // The tick stays on for this chapter or episode; the next one resets it.
     setLoggedConfirm(true);
     const progress = reading
       ? Math.max(1, Math.round(parseFloat(activeChapter?.chapter || '1') || 1))
       : episode;
     onUpdateProgress?.(currentMedia.id, progress, reading ? undefined : season);
+
+    // On the last episode or chapter, finish the title. The source often does
+    // not say the total, so the counter alone never reaches the end.
+    const lastChapter =
+      reading && chapters.length > 0 && chapters[chapters.length - 1]?.id === activeChapter?.id;
+    const lastSeason = seasons[seasons.length - 1]?.seasonNumber ?? 1;
+    const lastEpisode = !reading && season === lastSeason && episode >= episodeCount;
+    if (lastChapter || lastEpisode) onFinishMedia?.(currentMedia.id);
   };
 
   const handleClose = useCallback(async () => {
@@ -809,14 +812,6 @@ export const PlayerModal: React.FC<PlayerModalProps> = ({
                   <option value="wide">Wide</option>
                 </select>
 
-                <span
-                  title="Saving chapters needs the desktop app"
-                  className={`${controlCls} px-2.5 inline-flex items-center gap-1.5 text-xs font-medium pointer-events-none opacity-40`}
-                >
-                  <Download className="w-3.5 h-3.5" />
-                  Save .zip
-                </span>
-
                 <CheckToggle checked={loggedConfirm} onChange={markWatched} label="Read" />
               </div>
             </>
@@ -902,9 +897,6 @@ export const PlayerModal: React.FC<PlayerModalProps> = ({
                 {sourceHealth === null && (
                   <span className="text-[11px] text-zinc-500 dark:text-zinc-400">Checking sources...</span>
                 )}
-                {downloadNote && (
-                  <span className="text-[11px] text-zinc-500 dark:text-zinc-400">{downloadNote}</span>
-                )}
                 {sandboxedPage && (
                   <span className="text-[11px] text-amber-600 dark:text-amber-400">
                     This page runs in a sandboxed frame. Open the app in a normal tab to play.
@@ -935,17 +927,6 @@ export const PlayerModal: React.FC<PlayerModalProps> = ({
                   <span className="text-[11px] text-zinc-500 dark:text-zinc-400">
                     {visibleServers[0]?.name || 'No source'}
                   </span>
-                )}
-
-                {!reading && currentMedia.tmdbId && (
-                  <button
-                    onClick={startVideoDownload}
-                    title="Save this video as an .mp4 file"
-                    aria-label="Download this video"
-                    className={`${controlCls} px-2 inline-flex items-center justify-center`}
-                  >
-                    <Download className="w-3.5 h-3.5" />
-                  </button>
                 )}
 
                 {visibleServers.length > 1 && (

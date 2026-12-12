@@ -13,7 +13,9 @@ library. TMDB, AniList and MangaDex are called straight from the browser.
   headers. All players are listed and you pick one.
 - Mangapill and Atsumaru are gone. Those sites block browser requests. MangaDex
   still gives chapters and pages.
-- Video and chapter downloads need the desktop app. The buttons say so.
+- Downloads and in-app updates are gone. The hosted page is always current, and
+  video files are not saved.
+- People can create an account. A signed-in library is saved to the account.
 - Each visitor can set their own free TMDB key. The app stores it in the browser.
   Without one it uses a shared public key.
 
@@ -29,9 +31,14 @@ npm run dev
 
 1. Create a project at supabase.com.
 2. Open **SQL Editor**, paste `supabase/schema.sql`, and run it.
-3. Open **Settings → API** and copy the Project URL and the `anon public` key.
-4. Put them in `.env.local` as `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY`.
-5. Deploy the MangaDex function. MangaDex blocks browser calls, so Manga and
+3. Paste `supabase/auth.sql` and run it. This makes the per-account library
+   table. You can also do step 2 and 3 as one paste.
+4. Optional: **Authentication → Sign In / Providers → Email** and turn off
+   **Confirm email**. Then a new account works at once. If it stays on, the
+   person must click the link in the email before the first login.
+5. Open **Settings → API** and copy the Project URL and the `anon public` key.
+6. Put them in `.env.local` as `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY`.
+7. Deploy the MangaDex function. MangaDex blocks browser calls, so Manga and
    Manhwa need this one small function:
 
    ```bash

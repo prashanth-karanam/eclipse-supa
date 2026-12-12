@@ -14,6 +14,7 @@ import {
   Minus,
   Loader2,
   User,
+  Check,
 } from 'lucide-react';
 
 interface MediaDetailModalProps {
@@ -109,6 +110,23 @@ export const MediaDetailModal: React.FC<MediaDetailModalProps> = ({
     });
     setSavedNotice(true);
     setTimeout(() => setSavedNotice(false), 1600);
+  };
+
+  const handleMarkDone = () => {
+    const finalProgress = knownTotal > 0 ? knownTotal : Math.max(progress, 1);
+    setStatus('completed');
+    setProgress(finalProgress);
+    onSaveWatchlist({
+      mediaId: fullMedia.id,
+      media: fullMedia,
+      status: 'completed',
+      progress: finalProgress,
+      total: finalProgress,
+      score: userScore > 0 ? userScore : undefined,
+      notes: notes.trim(),
+      lastWatched: new Date().toISOString(),
+      completedAt: new Date().toISOString(),
+    });
   };
 
   const categoryLabel =
@@ -216,6 +234,19 @@ export const MediaDetailModal: React.FC<MediaDetailModalProps> = ({
                     : `Watch Episode ${Math.max(1, progress)}`}
                 </>
               )}
+            </button>
+
+            <button
+              onClick={handleMarkDone}
+              data-tour="mark-done"
+              className={`inline-flex items-center gap-2 h-10 px-4 rounded-lg border text-sm font-medium transition-colors cursor-pointer ${
+                status === 'completed'
+                  ? 'border-emerald-500/60 text-emerald-700 dark:text-emerald-400 bg-emerald-500/10'
+                  : 'border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-900 hover:bg-zinc-50 dark:hover:bg-zinc-800 text-zinc-900 dark:text-white'
+              }`}
+            >
+              <Check className="w-4 h-4" />
+              {status === 'completed' ? 'Finished' : 'Mark as done'}
             </button>
 
             <button

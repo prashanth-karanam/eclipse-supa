@@ -21,15 +21,14 @@ import {
   getMemberId,
   getMemberName,
   setMemberName as saveMemberName,
-  fetchLocalState,
-  saveLocalState,
-  fetchUpdateStatus,
-  OtaUpdateStatus,
   LeaderboardEntry,
   SyncMemberInput,
 } from './services/sync';
+import { AccountUser, getCurrentAccount, watchAccount } from './services/auth';
+import { pullCloudLibrary, pushCloudLibrary } from './services/cloud';
 import { SyncPanel } from './components/SyncPanel';
-import { UpdateModal } from './components/UpdateModal';
+import { AuthModal } from './components/AuthModal';
+import { Tutorial } from './components/Tutorial';
 import { Navbar } from './components/Navbar';
 import { HeroZone } from './components/HeroZone';
 import { InfinityMatrix } from './components/InfinityMatrix';
@@ -38,6 +37,8 @@ import { MediaDetailModal } from './components/MediaDetailModal';
 import { CommandPalette } from './components/CommandPalette';
 import { WatchlistDrawer } from './components/WatchlistDrawer';
 import { ToastContainer, ToastMessage } from './components/Toast';
+
+const TOUR_KEY = 'eclipse_tour_v1';
 
 export default function App() {
   // Theme state (clean Light / Dark)
@@ -50,7 +51,7 @@ export default function App() {
     setStoredTheme(theme);
   }, [theme]);
 
-  // Catalog state (100% live from Express -> TMDB / AniList / MangaDex)
+  // Catalog state (100% live from TMDB / AniList / MangaDex)
   const [activeCategory, setActiveCategory] = useState<MediaCategory>('all');
   // Indian regional language for the India tab (TMDB original-language code).
   const [indiaLanguage, setIndiaLanguage] = useState<string>('all');
@@ -82,6 +83,15 @@ export default function App() {
   const [isLibraryOpen, setIsLibraryOpen] = useState<boolean>(false);
   const [toasts, setToasts] = useState<ToastMessage[]>([]);
 
+  // Account (Supabase login) and the saved copy of the library
+  const [account, setAccount] = useState<AccountUser | null>(null);
+  const [accountKnown, setAccountKnown] = useState<boolean>(false);
+  const [isAuthOpen, setIsAuthOpen] = useState<boolean>(false);
+  const [cloudState, setCloudState] = useState<string>('');
+
+  // Guided tour, shown once, openable from the help button
+  const [isTourOpen, setIsTourOpen] = useState<boolean>(false);
+
   // Library sync with other people (one shared code)
   const [syncCode, setSyncCodeState] = useState<string>(() => getSyncCode());
   const [isSyncOpen, setIsSyncOpen] = useState<boolean>(false);
@@ -91,11 +101,8 @@ export default function App() {
   const [memberName, setMemberNameState] = useState<string>(() => getMemberName());
   const [leaderboard, setLeaderboard] = useState<LeaderboardEntry[]>([]);
   const [leaderboardBusy, setLeaderboardBusy] = useState<boolean>(false);
-  const [isUpdateOpen, setIsUpdateOpen] = useState<boolean>(false);
-  const [updateStatus, setUpdateStatus] = useState<OtaUpdateStatus | null>(null);
   const syncHoldRef = React.useRef<boolean>(false);
   const syncTimerRef = React.useRef<number | null>(null);
-  const localHydratedRef = React.useRef<boolean>(false);
   const latestStateRef = React.useRef({
     watchlist,
     theme,
@@ -127,23 +134,6 @@ export default function App() {
       },
     };
   }, [watchlist, theme, syncCode, memberName, memberId, stats]);
-
-  // Quietly check for on-air app updates without interrupting playback or forcing restarts
-  useEffect(() => {
-    let active = true;
-    const check = () => {
-      fetchUpdateStatus(false).then((st) => {
-        if (active && st) setUpdateStatus(st);
-      });
-    };
-    const initial = window.setTimeout(check, 2000);
-    const periodic = window.setInterval(check, 30 * 60 * 1000);
-    return () => {
-      active = false;
-      window.clearTimeout(initial);
-      window.clearInterval(periodic);
-    };
-  }, []);
 
   // Global Cmd+K / Ctrl+K search shortcut
   useEffect(() => {
@@ -248,54 +238,6 @@ export default function App() {
     if (isSyncOpen) loadLeaderboard();
   }, [isSyncOpen, loadLeaderboard]);
 
-  // Restore local disk backup on a fresh app/browser profile (e.g. first --app launch)
-  useEffect(() => {
-    let active = true;
-    const hasLocalLibrary = (() => {
-      try {
-        return localStorage.getItem('eclipse_watchlist_v3') !== null;
-      } catch {
-        return false;
-      }
-    })();
-
-    fetchLocalState()
-      .then((backup) => {
-        if (!active || !backup?.exists) return;
-        if (!hasLocalLibrary && Array.isArray(backup.watchlist) && backup.watchlist.length > 0) {
-          const restored = backup.watchlist.map(normaliseWatchItem);
-          setWatchlist(restored);
-          setStoredWatchlist(restored);
-        }
-        if (backup.theme && !(() => { try { return localStorage.getItem('eclipse_theme'); } catch { return null; } })()) {
-          setTheme(backup.theme);
-        }
-        if (backup.syncCode && !getSyncCode()) {
-          saveSyncCode(backup.syncCode);
-          setSyncCodeState(backup.syncCode);
-        }
-        if (backup.memberName && getMemberName() === 'Guest' && backup.memberName !== 'Guest') {
-          saveMemberName(backup.memberName);
-          setMemberNameState(backup.memberName);
-        }
-      })
-      .finally(() => {
-        if (active) localHydratedRef.current = true;
-      });
-    return () => {
-      active = false;
-    };
-  }, []);
-
-  // Persist local backup to disk so library survives browser switches & power cycles
-  useEffect(() => {
-    if (!localHydratedRef.current) return;
-    const timer = window.setTimeout(() => {
-      saveLocalState({ watchlist, theme, syncCode, memberName });
-    }, 800);
-    return () => window.clearTimeout(timer);
-  }, [watchlist, theme, syncCode, memberName]);
-
   // Keep multiple open windows/tabs on the same device instantly aligned
   useEffect(() => {
     const onStorage = (e: StorageEvent) => {
@@ -317,19 +259,10 @@ export default function App() {
     return () => window.removeEventListener('storage', onStorage);
   }, []);
 
-  // Flush pending progress and local backup on app close, sleep, or laptop shutdown
+  // Flush pending progress on app close, sleep, or laptop shutdown
   useEffect(() => {
     const flushOnExit = () => {
       const snap = latestStateRef.current;
-      saveLocalState(
-        {
-          watchlist: snap.watchlist,
-          theme: snap.theme,
-          syncCode: snap.syncCode,
-          memberName: snap.memberName,
-        },
-        true
-      );
       if (snap.syncCode) {
         pushSync(snap.syncCode, snap.watchlist, snap.member, true).catch(() => {});
       }
@@ -419,6 +352,73 @@ export default function App() {
       if (syncTimerRef.current) window.clearTimeout(syncTimerRef.current);
     };
   }, [watchlist, syncCode, buildMember, loadLeaderboard]);
+
+  // Log in / log out, then merge this device's library with the saved one
+  const mergeCloud = useCallback(async (user: AccountUser) => {
+    try {
+      const cloud = await pullCloudLibrary(user.id);
+      setWatchlist((local) => {
+        const merged = mergeWatchlists(local, cloud);
+        setStoredWatchlist(merged);
+        if (JSON.stringify(merged) !== JSON.stringify(cloud)) {
+          pushCloudLibrary(user.id, merged).catch(() => {});
+        }
+        return merged;
+      });
+      setCloudState(cloud.length > 0 ? 'Library loaded from your account.' : '');
+    } catch (err: any) {
+      setCloudState(String(err?.message || 'Could not load your saved library.'));
+    }
+  }, []);
+
+  useEffect(() => {
+    let active = true;
+    getCurrentAccount().then((user) => {
+      if (!active) return;
+      setAccount(user);
+      setAccountKnown(true);
+      if (user) mergeCloud(user);
+    });
+    const stop = watchAccount((user) => {
+      setAccount(user);
+      setAccountKnown(true);
+      if (user) mergeCloud(user);
+      else setCloudState('');
+    });
+    return () => {
+      active = false;
+      stop();
+    };
+  }, [mergeCloud]);
+
+  // Save the library to the account after each change
+  useEffect(() => {
+    if (!account) return;
+    const timer = window.setTimeout(() => {
+      pushCloudLibrary(account.id, watchlist)
+        .then(() => setCloudState('Saved to your account.'))
+        .catch(() => setCloudState('Could not save to your account. Check your connection.'));
+    }, 1200);
+    return () => window.clearTimeout(timer);
+  }, [watchlist, account]);
+
+  // Show the guided tour on the first visit
+  useEffect(() => {
+    let seen = true;
+    try {
+      seen = localStorage.getItem(TOUR_KEY) === 'done';
+    } catch {}
+    if (seen) return;
+    const timer = window.setTimeout(() => setIsTourOpen(true), 1200);
+    return () => window.clearTimeout(timer);
+  }, []);
+
+  const closeTour = useCallback(() => {
+    setIsTourOpen(false);
+    try {
+      localStorage.setItem(TOUR_KEY, 'done');
+    } catch {}
+  }, []);
 
   const handleSaveSyncCode = useCallback(
     (code: string) => {
@@ -560,6 +560,35 @@ export default function App() {
     [catalogItems]
   );
 
+  /** Finish a title in one click, even when the source does not give a total. */
+  const handleMarkCompleted = useCallback(
+    (mediaId: string) => {
+      setWatchlist((prev) => {
+        const existing = prev.find((w) => w.mediaId === mediaId);
+        if (!existing) return prev;
+        const known = getKnownTotal(existing.media);
+        const finalProgress = known > 0 ? known : Math.max(existing.progress, 1);
+        if (existing.status === 'completed' && existing.progress === finalProgress) {
+          showToast('Already finished', existing.media.title);
+          return prev;
+        }
+        const updatedItem: WatchlistItem = {
+          ...existing,
+          status: 'completed',
+          progress: finalProgress,
+          total: finalProgress,
+          lastWatched: new Date().toISOString(),
+          completedAt: new Date().toISOString(),
+        };
+        const updated = [updatedItem, ...prev.filter((w) => w.mediaId !== mediaId)];
+        setStoredWatchlist(updated);
+        showToast('Marked as finished', existing.media.title);
+        return updated;
+      });
+    },
+    [showToast]
+  );
+
   const handlePlayMedia = useCallback(
     (media: MediaItem, season = 1, episode = 1, chapterId?: string) => {
       setPlayerState({ media, season, episode, chapterId });
@@ -590,9 +619,34 @@ export default function App() {
         onSelectIndiaLanguage={setIndiaLanguage}
         onOpenSync={() => setIsSyncOpen(true)}
         syncOn={Boolean(syncCode)}
-        onOpenUpdate={() => setIsUpdateOpen(true)}
-        updateAvailable={Boolean(updateStatus?.updateAvailable)}
+        onOpenAuth={() => setIsAuthOpen(true)}
+        accountEmail={account?.email || ''}
+        onOpenHelp={() => setIsTourOpen(true)}
       />
+
+      {accountKnown && !account && (
+        <div className="border-b border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-900/60">
+          <div className="max-w-[1400px] mx-auto px-4 sm:px-6 lg:px-8 py-2 flex items-center justify-between gap-3 text-[11px] sm:text-xs text-zinc-600 dark:text-zinc-300">
+            <span>
+              Your library is saved in this browser only. Log in to keep it on every device.
+            </span>
+            <button
+              onClick={() => setIsAuthOpen(true)}
+              className="shrink-0 h-7 px-3 rounded-md bg-zinc-950 dark:bg-white text-white dark:text-zinc-950 text-[11px] font-semibold cursor-pointer"
+            >
+              Log in
+            </button>
+          </div>
+        </div>
+      )}
+
+      {account && cloudState && (
+        <div className="border-b border-zinc-200 dark:border-zinc-800 bg-emerald-50/60 dark:bg-emerald-500/5">
+          <div className="max-w-[1400px] mx-auto px-4 sm:px-6 lg:px-8 py-1.5 text-[11px] text-emerald-700 dark:text-emerald-400">
+            {cloudState}
+          </div>
+        </div>
+      )}
 
       <main className="flex-1 pb-16">
         <HeroZone
@@ -628,10 +682,17 @@ export default function App() {
 
       <footer className="border-t border-zinc-200 dark:border-zinc-800 py-8 px-4 sm:px-6 lg:px-8">
         <div className="max-w-[1400px] mx-auto flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-zinc-500 dark:text-zinc-400">
-          <div className="font-medium text-zinc-700 dark:text-zinc-300">
+          <div className="flex items-center gap-2 font-medium text-zinc-700 dark:text-zinc-300">
             Eclipse Stream
+            {account && <span className="font-normal opacity-70">· {account.email}</span>}
           </div>
           <div className="flex items-center gap-6">
+            <button
+              onClick={() => setIsTourOpen(true)}
+              className="hover:text-zinc-950 dark:hover:text-white transition-colors cursor-pointer"
+            >
+              How to use
+            </button>
             <button
               onClick={() => setIsSearchOpen(true)}
               className="hover:text-zinc-950 dark:hover:text-white transition-colors cursor-pointer"
@@ -664,6 +725,7 @@ export default function App() {
           onUpdateProgress={(mediaId, prog, s) =>
             handleUpdateProgress(mediaId, 0, prog, s, playerState.media)
           }
+          onFinishMedia={handleMarkCompleted}
         />
       )}
 
@@ -695,6 +757,7 @@ export default function App() {
         onPlayMedia={handlePlayMedia}
         onOpenDetails={setDetailMedia}
         onUpdateProgress={(id, delta) => handleUpdateProgress(id, delta)}
+        onMarkCompleted={handleMarkCompleted}
         onRemoveItem={handleRemoveFromWatchlist}
       />
 
@@ -714,12 +777,12 @@ export default function App() {
         onRefreshLeaderboard={loadLeaderboard}
       />
 
-      <UpdateModal
-        isOpen={isUpdateOpen}
-        onClose={() => setIsUpdateOpen(false)}
-        status={updateStatus}
-        onStatusChange={setUpdateStatus}
+      <AuthModal
+        isOpen={isAuthOpen}
+        onClose={() => setIsAuthOpen(false)}
       />
+
+      <Tutorial isOpen={isTourOpen} onClose={closeTour} />
 
       <ToastContainer toasts={toasts} onDismiss={dismissToast} />
     </div>

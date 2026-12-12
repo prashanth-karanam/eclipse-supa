@@ -49,6 +49,12 @@ const WATCHLIST_KEY = 'eclipse_watchlist_v3';
 const STREAK_KEY = 'eclipse_streak_v3';
 const THEME_KEY = 'eclipse_theme';
 
+/** 12 -> "12h", 0.4 -> "0.4h". */
+export function formatHours(hours: number): string {
+  const value = Math.round((Number(hours) || 0) * 10) / 10;
+  return `${Number.isInteger(value) ? value : value.toFixed(1)}h`;
+}
+
 export function getStoredTheme(): 'light' | 'dark' {
   try {
     const saved = localStorage.getItem(THEME_KEY);
@@ -130,12 +136,25 @@ export function calculateUserStats(watchlist: WatchlistItem[], streakDays: numbe
     }
   }
 
-  const movieCount = watchlist.filter(
-    (i) => i.media.category === 'movies' && (i.progress > 0 || i.status === 'completed')
-  ).length;
-  const standardEpisodes = Math.max(0, episodesWatched - movieCount);
-  const totalHoursWatched = Math.round(standardEpisodes * 0.42 + movieCount * 1.9 + chaptersRead * 0.1);
-  const totalDaysWatched = Number((totalHoursWatched / 24).toFixed(1));
+  // Hours per title use the real runtime when the source gives one, so a 2h film
+  // counts 2h and not a flat guess. A chapter is about 7 minutes.
+  let movieHours = 0;
+  let episodeHours = 0;
+  let chapterHours = 0;
+  for (const item of watchlist) {
+    const cat = item.media.category || 'movies';
+    const runtime = Number(item.media.runtime) || 0;
+    if (cat === 'manhwa' || cat === 'manga') {
+      chapterHours += item.progress * 0.12;
+    } else if (cat === 'movies') {
+      const watched = item.progress > 0 || item.status === 'completed' ? 1 : 0;
+      movieHours += watched * ((runtime > 0 ? runtime : 110) / 60);
+    } else {
+      episodeHours += item.progress * ((runtime > 0 ? runtime : 25) / 60);
+    }
+  }
+  const totalHoursWatched = Math.round((movieHours + episodeHours + chapterHours) * 10) / 10;
+  const totalDaysWatched = Math.round((totalHoursWatched / 24) * 10) / 10;
 
   return {
     totalHoursWatched,

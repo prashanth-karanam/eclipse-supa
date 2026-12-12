@@ -1,8 +1,8 @@
 import React, { useState, useEffect } from 'react';
 import { WatchlistItem, UserStats, MediaItem, WatchStatus } from '../types/media';
-import { getKnownTotal } from '../services/storage';
+import { getKnownTotal, formatHours } from '../services/storage';
 import { MediaPoster } from './MediaPoster';
-import { X, Play, BookOpen, Plus, Minus, Trash2 } from 'lucide-react';
+import { X, Play, BookOpen, Plus, Minus, Trash2, Check } from 'lucide-react';
 
 interface WatchlistDrawerProps {
   isOpen: boolean;
@@ -12,6 +12,7 @@ interface WatchlistDrawerProps {
   onPlayMedia: (media: MediaItem, season?: number, episode?: number) => void;
   onOpenDetails: (media: MediaItem) => void;
   onUpdateProgress: (mediaId: string, delta: number) => void;
+  onMarkCompleted: (mediaId: string) => void;
   onRemoveItem: (mediaId: string) => void;
 }
 
@@ -23,6 +24,7 @@ export const WatchlistDrawer: React.FC<WatchlistDrawerProps> = ({
   onPlayMedia,
   onOpenDetails,
   onUpdateProgress,
+  onMarkCompleted,
   onRemoveItem,
 }) => {
   const [statusFilter, setStatusFilter] = useState<'all' | WatchStatus>('all');
@@ -76,7 +78,7 @@ export const WatchlistDrawer: React.FC<WatchlistDrawerProps> = ({
         <div className="grid grid-cols-4 divide-x divide-zinc-200 dark:divide-zinc-800 border-b border-zinc-200 dark:border-zinc-800 shrink-0">
           <div className="py-4 px-3 text-center">
             <div className="font-mono text-lg font-bold text-zinc-950 dark:text-white">
-              {stats.totalHoursWatched}h
+              {formatHours(stats.totalHoursWatched)}
             </div>
             <div className="text-[11px] text-zinc-500 dark:text-zinc-400 mt-0.5">Hours</div>
           </div>
@@ -190,6 +192,21 @@ export const WatchlistDrawer: React.FC<WatchlistDrawerProps> = ({
                             Watch
                           </>
                         )}
+                      </button>
+
+                      <button
+                        onClick={() => onMarkCompleted(item.mediaId)}
+                        disabled={item.status === 'completed'}
+                        title={item.status === 'completed' ? 'Already done' : 'Mark as done'}
+                        aria-label="Mark as done"
+                        className={`h-7 px-2 rounded-md border text-[11px] font-medium inline-flex items-center gap-1 transition-colors cursor-pointer disabled:opacity-40 ${
+                          item.status === 'completed'
+                            ? 'border-emerald-500/50 text-emerald-600 dark:text-emerald-400'
+                            : 'border-zinc-200 dark:border-zinc-800 text-zinc-600 dark:text-zinc-300 hover:text-zinc-950 dark:hover:text-white'
+                        }`}
+                      >
+                        <Check className="w-3 h-3" />
+                        Done
                       </button>
 
                       <div className="inline-flex items-center h-7 rounded-md border border-zinc-200 dark:border-zinc-800">

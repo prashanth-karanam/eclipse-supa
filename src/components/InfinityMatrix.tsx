@@ -129,7 +129,7 @@ export const InfinityMatrix: React.FC<InfinityMatrixProps> = ({
         <>
           {/* Poster Grid */}
           <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-x-4 gap-y-7">
-            {displayedItems.map((item) => {
+            {displayedItems.map((item, index) => {
               const saved = watchlistMap.get(item.id);
               const isManhwa = item.category === 'manhwa' || item.type === 'manga';
               const catLabel =
@@ -138,7 +138,11 @@ export const InfinityMatrix: React.FC<InfinityMatrixProps> = ({
                   : item.category.charAt(0).toUpperCase() + item.category.slice(1);
 
               return (
-                <article key={item.id} className="group flex flex-col">
+                <article
+                  key={item.id}
+                  data-tour={index === 0 ? 'first-card' : undefined}
+                  className="group flex flex-col"
+                >
                   {/* Clean Poster Frame (No badge sandwiches) */}
                   <div
                     onClick={() => onOpenDetails(item)}
