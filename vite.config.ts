@@ -29,6 +29,12 @@ export default defineConfig(() => {
           headers: { 'User-Agent': 'EclipseStream/2.0' },
           rewrite: (path) => path.replace(/^\/mdx/, ''),
         },
+        '/mdcovers': {
+          target: 'https://uploads.mangadex.org',
+          changeOrigin: true,
+          headers: { 'User-Agent': 'EclipseStream/2.0' },
+          rewrite: (path) => path.replace(/^\/mdcovers/, ''),
+        },
       },
     },
   };

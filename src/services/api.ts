@@ -43,14 +43,17 @@ export function setTmdbKey(key: string): void {
 }
 
 /**
- * MangaDex blocks image loads from other sites (covers and chapter pages
- * alike), so send those through a free image proxy.
+ * Chapter pages load straight from the MangaDex CDN. Covers do not: Chrome
+ * blocks them from other sites, so a cover goes through the small proxy.
  */
 export function proxyImgUrl(raw: string): string {
   if (!raw) return '';
-  if (!/^https?:\/\//.test(raw)) return raw;
-  if (raw.includes('uploads.mangadex.org')) {
-    return `https://images.weserv.nl/?url=${encodeURIComponent(raw.replace(/^https?:\/\//, ''))}`;
+  if (!raw.includes('uploads.mangadex.org')) return raw;
+  const proxy = String((import.meta as any).env?.VITE_MANGADEX_PROXY || '').trim();
+  if (proxy) return `${proxy}/img?url=${encodeURIComponent(raw)}`;
+  if ((import.meta as any).env?.DEV) {
+    // Local stand-in, handled by the Vite dev server.
+    return `/mdcovers${raw.slice('https://uploads.mangadex.org'.length)}`;
   }
   return raw;
 }
@@ -262,6 +265,8 @@ function normalizeMangaDexItem(manga: any, kind: 'manhwa' | 'manga' = 'manhwa'):
   const description = descObj.en || Object.values(descObj)[0] || '';
 
   const coverRel = (manga.relationships || []).find((r: any) => r.type === 'cover_art');
+  // MangaDex covers live at <fileName>.512.jpg; fileName already has its
+  // own extension, so the double extension here is correct.
   const fileName = coverRel?.attributes?.fileName;
   const rawCover = fileName ? `https://uploads.mangadex.org/covers/${manga.id}/${fileName}.512.jpg` : '';
 

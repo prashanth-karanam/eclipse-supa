@@ -35,6 +35,38 @@ Deno.serve(async (req: Request) => {
   const path = incoming.pathname.startsWith(prefix)
     ? incoming.pathname.slice(prefix.length) || '/'
     : incoming.pathname;
+
+  // Cover images: /img?url=<encoded uploads.mangadex.org URL>
+  // Chrome blocks these covers when another site loads them directly.
+  if (path === '/img') {
+    const raw = incoming.searchParams.get('url') || '';
+    let target: URL;
+    try {
+      target = new URL(raw);
+    } catch {
+      return new Response('Bad image URL', { status: 400, headers: cors });
+    }
+    if (!['uploads.mangadex.org', 'cmdxd98sb0x3yprd.mangadex.network'].includes(target.hostname)
+      && !target.hostname.endsWith('.mangadex.network')) {
+      return new Response('Host not allowed', { status: 403, headers: cors });
+    }
+    try {
+      const img = await fetch(target.toString(), {
+        headers: { 'User-Agent': 'EclipseStream/2.0 (supabase function)' },
+      });
+      return new Response(img.body, {
+        status: img.status,
+        headers: {
+          ...cors,
+          'Content-Type': img.headers.get('content-type') || 'image/jpeg',
+          'Cache-Control': 'public, max-age=604800, immutable',
+        },
+      });
+    } catch (err) {
+      return new Response(String(err), { status: 502, headers: cors });
+    }
+  }
+
   const target = `${UPSTREAM}${path}${incoming.search}`;
 
   try {
